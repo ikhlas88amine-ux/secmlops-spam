@@ -1,0 +1,33 @@
+# Environnement virtuel
+venv/
+.venv/
+
+# Cache Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Donnees et artefacts ML
+data/
+models/
+reports/
+
+# Informations sensibles
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig
+
+# Logs
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Fichiers systeme
+.DS_Store
+Thumbs.db
