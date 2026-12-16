@@ -1,0 +1,30 @@
+
+# Environnements virtuels Python
+venv/
+.venv/
+
+# Fichiers temporaires Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Informations sensibles
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig
+
+# Fichiers de logs
+*.log
+logs/
+
+# Configuration des IDE
+.vscode/
+.idea/
+
+# Fichiers système
+.DS_Store
+Thumbs.db
