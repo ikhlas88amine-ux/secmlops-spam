@@ -1,3 +1,4 @@
+
 name: ML Validation and Docker Security
 
 on:
@@ -22,12 +23,14 @@ concurrency:
 env:
   PYTHON_VERSION: "3.12"
   IMAGE_NAME: secmlops-spam
+  DVC_VERSION: "3.59.2"
 
 jobs:
   ml-validation:
-    name: DVC pipeline and ML Quality Gate
+    name: DVC Pipeline and ML Quality Gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -39,27 +42,46 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          
           cache-dependency-path: requirements-runtime.txt
 
-      - name: Install project and DVC dependencies
+      - name: Install project dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install "dvc==3.59.2"
+          python -m pip install -r requirements-runtime.txt
+
+      - name: Install DVC with compatible dependencies
+        run: |
+          python -m pip install "dvc==${DVC_VERSION}" "pathspec==0.12.1"
+          python -m pip check
+          python -m dvc --version
+
+      - name: Verify dataset availability
+        run: |
+          test -f data/SMSSpamCollection || {
+            echo "ERROR: SMS dataset is missing from the repository."
+            exit 1
+          }
 
       - name: Reproduce ML pipeline and enforce Quality Gate
-        run: dvc repro
+        run: |
+          python -m dvc repro
 
       - name: Display accepted model metrics
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-          metrics = json.loads(Path("artifacts/metrics.json").read_text())
+
+          metrics = json.loads(
+              Path("artifacts/metrics.json").read_text()
+          )
+
           print(f"Spam F1: {metrics['f1']:.4f}")
           print(f"Required F1: {metrics['minimum_f1']:.4f}")
           print(f"Quality Gate: {metrics['quality_gate']}")
+
+          if metrics["quality_gate"] != "PASSED":
+              raise SystemExit("ML Quality Gate FAILED")
           PY
 
       - name: Upload validated model and metrics
@@ -74,45 +96,63 @@ jobs:
           retention-days: 7
 
   docker-security:
-    name: Docker build, smoke test and Trivy scan
+    name: Docker Build, Smoke Test and Trivy Scan
     runs-on: ubuntu-latest
     needs: ml-validation
     timeout-minutes: 20
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Download model that passed the ML Quality Gate
+      - name: Download model that passed ML Quality Gate
         uses: actions/download-artifact@v4
         with:
           name: validated-ml-artifacts
           path: artifacts
 
       - name: Build Docker image
-        run: docker build --pull -t ${{ env.IMAGE_NAME }}:${{ github.sha }} .
+        run: |
+          docker build --pull \
+            -t ${{ env.IMAGE_NAME }}:${{ github.sha }} .
 
       - name: Run container smoke tests
         shell: bash
         run: |
           set -euo pipefail
-          docker run -d --name spam-api -p 8000:8000 ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+          docker run -d \
+            --name spam-api \
+            -p 8000:8000 \
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
           cleanup() {
             docker logs spam-api || true
             docker rm -f spam-api || true
           }
           trap cleanup EXIT
 
+          healthy=false
+
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8000/health; then
+              healthy=true
               break
             fi
             sleep 2
           done
 
-          curl --fail http://127.0.0.1:8000/health
-          curl --fail -X POST http://127.0.0.1:8000/predict \
+          if [ "$healthy" != "true" ]; then
+            echo "Container health check failed."
+            exit 1
+          fi
+
+          echo "Testing spam prediction endpoint..."
+
+          curl --fail --show-error \
+            -X POST http://127.0.0.1:8000/predict \
             -H "Content-Type: application/json" \
             -d '{"message":"Congratulations! You won a free prize"}'
 
