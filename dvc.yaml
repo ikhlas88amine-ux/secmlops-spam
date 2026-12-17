@@ -1,0 +1,29 @@
+stages:
+  prepare:
+    cmd: python src/prepare.py
+    deps:
+      - src/prepare.py
+      - data/SMSSpamCollection
+    outs:
+      - artifacts/raw.csv
+
+  train:
+    cmd: python src/train.py
+    deps:
+      - src/train.py
+      - artifacts/raw.csv
+    outs:
+      - artifacts/model.joblib
+      - artifacts/test.csv
+
+  evaluate:
+    cmd: python src/evaluate.py --min-f1 ${ml.min_f1}
+    params:
+      - ml.min_f1
+    deps:
+      - src/evaluate.py
+      - artifacts/model.joblib
+      - artifacts/test.csv
+    metrics:
+      - artifacts/metrics.json:
+          cache: false
