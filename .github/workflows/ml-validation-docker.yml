@@ -39,7 +39,8 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: requirements.txt
+          
+          cache-dependency-path: requirements-runtime.txt
 
       - name: Install project and DVC dependencies
         run: |
