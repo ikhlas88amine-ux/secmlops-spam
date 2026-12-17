@@ -1,0 +1,61 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python src/prepare.py
+    deps:
+    - path: data/SMSSpamCollection
+      hash: md5
+      md5: 4d4683509ca18726910e2da529231ac1
+      size: 483481
+    - path: src/prepare.py
+      hash: md5
+      md5: 2881cb707f9b724dedd7753dc283633a
+      size: 1011
+    outs:
+    - path: artifacts/raw.csv
+      hash: md5
+      md5: d0d1c163df8ac3d51a0929fc934f1252
+      size: 445107
+  train:
+    cmd: python src/train.py
+    deps:
+    - path: artifacts/raw.csv
+      hash: md5
+      md5: d0d1c163df8ac3d51a0929fc934f1252
+      size: 445107
+    - path: src/train.py
+      hash: md5
+      md5: 585d7b34e93b2168d06fad65c52a9611
+      size: 1852
+    outs:
+    - path: artifacts/model.joblib
+      hash: md5
+      md5: 18b74eed627a45f83075343f453059c1
+      size: 217261
+    - path: artifacts/test.csv
+      hash: md5
+      md5: 9318d79464013de2ce2c69629a52c534
+      size: 88624
+  evaluate:
+    cmd: python src/evaluate.py --min-f1 0.85
+    deps:
+    - path: artifacts/model.joblib
+      hash: md5
+      md5: 18b74eed627a45f83075343f453059c1
+      size: 217261
+    - path: artifacts/test.csv
+      hash: md5
+      md5: 9318d79464013de2ce2c69629a52c534
+      size: 88624
+    - path: src/evaluate.py
+      hash: md5
+      md5: ff90f895daf0d79c2d76b75c49f02d48
+      size: 2765
+    params:
+      params.yaml:
+        ml.min_f1: 0.85
+    outs:
+    - path: artifacts/metrics.json
+      hash: md5
+      md5: 76324e10d7725281534846957c37a4c5
+      size: 387
