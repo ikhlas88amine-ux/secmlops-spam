@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sms-classifier
+  namespace: sms-classifier
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: sms-classifier
+  template:
+    metadata:
+      labels:
+        app: sms-classifier
+    spec:
+      containers:
+      - name: api
+        image: nginx:1.25
+        ports:
+        - containerPort: 80
