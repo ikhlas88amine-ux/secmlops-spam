@@ -20,7 +20,7 @@ kubeconfig
 # Fichiers de logs
 *.log
 logs/
-
+*.patch
 # Configuration des IDE
 .vscode/
 .idea/
