@@ -1,3 +1,4 @@
+
 name: ML Validation and Docker Security
 
 on:
@@ -28,6 +29,7 @@ jobs:
     name: DVC pipeline and ML Quality Gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -44,21 +46,49 @@ jobs:
       - name: Install project and DVC dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install "dvc==3.59.2"
+          python -m pip install -r requirements.txt
+
+          # Pin compatible versions together
+          python -m pip install --no-cache-dir \
+            "pathspec==0.12.1" \
+            "dvc==3.59.2"
+
+      - name: Verify DVC installation
+        run: |
+          python -m pip show dvc pathspec
+          python -m pip check
+          python -c "import pathspec; print('Pathspec:', pathspec.__version__)"
+          python -c "from pathspec.patterns.gitwildmatch import GitWildMatchPattern; print('Pathspec import OK')"
+          python -m dvc --version
+
+      - name: Verify DVC repository
+        run: |
+          pwd
+          ls -la
+          ls -la .dvc
+          test -f .dvc/config
+          test -f dvc.yaml
 
       - name: Reproduce ML pipeline and enforce Quality Gate
-        run: dvc repro
+        run: |
+          python -m dvc repro
 
       - name: Display accepted model metrics
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-          metrics = json.loads(Path("artifacts/metrics.json").read_text())
+
+          metrics = json.loads(
+              Path("artifacts/metrics.json").read_text()
+          )
+
           print(f"Spam F1: {metrics['f1']:.4f}")
           print(f"Required F1: {metrics['minimum_f1']:.4f}")
           print(f"Quality Gate: {metrics['quality_gate']}")
+
+          if metrics["quality_gate"] != "PASSED":
+              raise SystemExit("ML Quality Gate failed")
           PY
 
       - name: Upload validated model and metrics
@@ -77,6 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: ml-validation
     timeout-minutes: 20
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -89,14 +120,27 @@ jobs:
           name: validated-ml-artifacts
           path: artifacts
 
+      - name: Verify downloaded artifacts
+        run: |
+          test -f artifacts/model.joblib
+          test -f artifacts/metrics.json
+          ls -lh artifacts
+
       - name: Build Docker image
-        run: docker build --pull -t ${{ env.IMAGE_NAME }}:${{ github.sha }} .
+        run: |
+          docker build --pull \
+            -t ${{ env.IMAGE_NAME }}:${{ github.sha }} .
 
       - name: Run container smoke tests
         shell: bash
         run: |
           set -euo pipefail
-          docker run -d --name spam-api -p 8000:8000 ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+          docker run -d \
+            --name spam-api \
+            -p 8000:8000 \
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
           cleanup() {
             docker logs spam-api || true
             docker rm -f spam-api || true
@@ -111,6 +155,7 @@ jobs:
           done
 
           curl --fail http://127.0.0.1:8000/health
+
           curl --fail -X POST http://127.0.0.1:8000/predict \
             -H "Content-Type: application/json" \
             -d '{"message":"Congratulations! You won a free prize"}'
