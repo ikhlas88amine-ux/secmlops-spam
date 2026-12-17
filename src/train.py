@@ -1,54 +1,62 @@
-
+"""Train the SMS classifier and save DVC-managed model/test artifacts."""
 from pathlib import Path
-import pandas as pd
-import joblib
 
-from sklearn.model_selection import train_test_split
+import joblib
+import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
-# Charger les donnees
-df = pd.read_csv("data/raw.csv")
+ROOT = Path(__file__).resolve().parents[1]
+INPUT_PATH = ROOT / "artifacts" / "raw.csv"
+MODEL_PATH = ROOT / "artifacts" / "model.joblib"
+TEST_PATH = ROOT / "artifacts" / "test.csv"
 
-X = df["message"]
-y = df["label"]
 
-# Separer les donnees : 80 % train, 20 % test
-X_train, X_test, y_train, y_test = train_test_split(
-    X,
-    y,
-    test_size=0.2,
-    random_state=42,
-    stratify=y
-)
+def main() -> None:
+    if not INPUT_PATH.is_file():
+        raise FileNotFoundError(
+            f"{INPUT_PATH} is missing. Run `dvc repro` or `python src/prepare.py` first."
+        )
 
-# Construire le pipeline ML
-model = Pipeline([
-    ("tfidf", TfidfVectorizer()),
-    ("classifier", LogisticRegression(
-        max_iter=1000,
-        class_weight="balanced",
-        random_state=42
-    ))
-])
+    df = pd.read_csv(INPUT_PATH).dropna(subset=["message", "label"])
+    if df.empty or set(df["label"].unique()) != {"ham", "spam"}:
+        raise ValueError("Training data must contain both ham and spam classes")
 
-# Entrainement
-model.fit(X_train, y_train)
+    X_train, X_test, y_train, y_test = train_test_split(
+        df["message"].astype(str),
+        df["label"].astype(str),
+        test_size=0.2,
+        random_state=42,
+        stratify=df["label"],
+    )
 
-# Sauvegarder le modele
-Path("models").mkdir(exist_ok=True)
-joblib.dump(model, "models/model.joblib")
+    model = Pipeline(
+        [
+            ("tfidf", TfidfVectorizer()),
+            (
+                "classifier",
+                LogisticRegression(
+                    max_iter=1000,
+                    class_weight="balanced",
+                    random_state=42,
+                ),
+            ),
+        ]
+    )
+    model.fit(X_train, y_train)
 
-# Sauvegarder les donnees de test
-test_df = pd.DataFrame({
-    "message": X_test,
-    "label": y_test
-})
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, MODEL_PATH)
+    pd.DataFrame({"message": X_test, "label": y_test}).to_csv(
+        TEST_PATH, index=False
+    )
 
-test_df.to_csv("data/test.csv", index=False)
+    print(f"Training samples: {len(X_train)}")
+    print(f"Test samples: {len(X_test)}")
+    print(f"Model saved to: {MODEL_PATH}")
 
-print("Entrainement termine.")
-print("Train :", len(X_train))
-print("Test :", len(X_test))
-print("Modele sauvegarde dans models/model.joblib")
+
+if __name__ == "__main__":
+    main()

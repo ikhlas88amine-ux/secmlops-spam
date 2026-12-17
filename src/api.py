@@ -1,5 +1,5 @@
-
 from pathlib import Path
+import os
 
 import joblib
 from fastapi import FastAPI
@@ -10,33 +10,27 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Charger le modele entraine
-MODEL_PATH = Path("models/model.joblib")
+# Keep the existing repository model as the default for local tests/dev.
+# The Docker image sets MODEL_PATH to the model produced and quality-gated by DVC.
+MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/model.joblib"))
 model = joblib.load(MODEL_PATH)
 
 
-# Validation des donnees entrantes
 class SMSRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
 
-# Route principale
 @app.get("/")
 def home():
     return {"message": "SMS Spam Detection API"}
 
 
-# Verification de l'etat du service
 @app.get("/health")
 def health():
     return {"status": "healthy"}
 
 
-# Prediction
 @app.post("/predict")
 def predict(request: SMSRequest):
     prediction = model.predict([request.message])[0]
-
-    return {
-        "prediction": str(prediction)
-    }
+    return {"prediction": str(prediction)}
