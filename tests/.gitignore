@@ -9,7 +9,6 @@ __pycache__/
 
 # Donnees et artefacts ML
 data/
-models/
 reports/
 
 # Informations sensibles
