@@ -1,27 +1,34 @@
+"""Prepare the SMS Spam Collection for the DVC-managed ML pipeline."""
 from pathlib import Path
+
 import pandas as pd
 
-DATA_DIR = Path("data")
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE_PATH = ROOT / "data" / "SMSSpamCollection"
+OUTPUT_PATH = ROOT / "artifacts" / "raw.csv"
 
-# Charger le dataset
-df = pd.read_csv(
-    DATA_DIR / "SMSSpamCollection",
-    sep="\t",
-    names=["label", "message"]
-)
 
-# Supprimer les valeurs manquantes
-df = df.dropna()
+def main() -> None:
+    if not SOURCE_PATH.is_file():
+        raise FileNotFoundError(f"Dataset not found: {SOURCE_PATH}")
 
-# Supprimer les doublons
-df = df.drop_duplicates()
+    df = pd.read_csv(
+        SOURCE_PATH,
+        sep="\t",
+        names=["label", "message"],
+        encoding="utf-8",
+    )
+    df = df.dropna(subset=["label", "message"]).drop_duplicates()
+    df = df[df["label"].isin(["ham", "spam"])].copy()
 
-# Vérifier les classes
-df = df[df["label"].isin(["ham", "spam"])]
+    if df.empty or set(df["label"].unique()) != {"ham", "spam"}:
+        raise ValueError("The dataset must contain both ham and spam classes")
 
-# Sauvegarder les données
-df.to_csv(DATA_DIR / "raw.csv", index=False)
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(OUTPUT_PATH, index=False)
+    print(f"Prepared {len(df)} SMS messages")
+    print(df["label"].value_counts().to_string())
 
-print("Preparation terminee.")
-print("Nombre de messages :", len(df))
-print(df["label"].value_counts())
+
+if __name__ == "__main__":
+    main()
