@@ -30,7 +30,7 @@ stages:
     outs:
     - path: artifacts/model.joblib
       hash: md5
-      md5: 18b74eed627a45f83075343f453059c1
+      md5: e1c0c217f101bab66de61fc4310d7854
       size: 217261
     - path: artifacts/test.csv
       hash: md5
@@ -41,7 +41,7 @@ stages:
     deps:
     - path: artifacts/model.joblib
       hash: md5
-      md5: 18b74eed627a45f83075343f453059c1
+      md5: e1c0c217f101bab66de61fc4310d7854
       size: 217261
     - path: artifacts/test.csv
       hash: md5
