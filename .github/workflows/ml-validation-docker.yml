@@ -169,11 +169,16 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL
-      - name: Simulate Trivy blocking result (TEST ONLY)
+      - name: TEST ONLY - Scan old Docker base image
         if: github.ref == 'refs/heads/feature/test-quality-gate'
-        run: |
-          echo "::error::TEST ONLY - Simulated CRITICAL vulnerability"
-          exit 1    
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: python:3.4-alpine
+          format: table
+          exit-code: "0"
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL
   publish:
     name: Publish image to GHCR
     runs-on: ubuntu-latest
