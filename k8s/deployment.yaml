@@ -1,3 +1,4 @@
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,6 +16,7 @@ spec:
     spec:
       containers:
       - name: api
-        image: nginx:1.25
+        image: ghcr.io/ikhlas88amine-ux/secmlops-spam:sha-12961c4c22a6cd66a7f0cb8ed2a0b0821e98dad1
         ports:
-        - containerPort: 80
+        - containerPort: 8000
+
