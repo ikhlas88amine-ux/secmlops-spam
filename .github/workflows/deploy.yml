@@ -1,7 +1,10 @@
 name: Deploy to Kubernetes
 
 on:
-  push:
+  workflow_run:
+    workflows: ["ML Validation and Docker Security"]
+    types:
+      - completed
     branches:
       - develop
 
@@ -10,31 +13,60 @@ permissions:
 
 jobs:
   deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
     runs-on: self-hosted
+
+    permissions:
+      contents: read
+      packages: read
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+      IMAGE_REPOSITORY: ghcr.io/ikhlas88amine-ux/secmlops-spam
 
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - name: Apply Kubernetes manifests
         run: |
+          set -euo pipefail
+
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/rbac.yaml
           kubectl apply -f k8s/network-policy.yaml
-          kubectl apply -f k8s/deployment.yaml
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/ingress.yaml
 
+      - name: Deploy validated Docker image
+        run: |
+          set -euo pipefail
+
+          kubectl set image \
+            -f k8s/deployment.yaml \
+            api="${IMAGE_REPOSITORY}:sha-${IMAGE_TAG}" \
+            --local -o yaml | kubectl apply -f -
+
       - name: Verify deployment
         run: |
-          kubectl rollout status deployment/sms-classifier -n sms-classifier --timeout=300s
+          kubectl rollout status deployment/sms-classifier \
+            -n sms-classifier --timeout=300s
+
           kubectl get pods -n sms-classifier
           kubectl get svc,ingress,networkpolicy -n sms-classifier
 
       - name: Validate security configuration
-        shell: bash
         run: |
           set -euo pipefail
 
@@ -50,8 +82,8 @@ jobs:
           test "$(kubectl get svc sms-classifier -n sms-classifier -o jsonpath='{.spec.type}')" = "ClusterIP"
 
           echo "Security configuration checks passed"
+
       - name: Validate network security
-        shell: bash
         run: |
           set -euo pipefail
 
@@ -63,7 +95,7 @@ jobs:
 
           echo "Testing authorized Ingress access"
 
-          kubectl run "test-ingress-${GITHUB_RUN_ID}" \
+          kubectl run "test-ingress-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             --image=curlimages/curl:8.12.1 \
             --restart=Never -n "$NS" --rm -i -- \
             --silent --show-error --fail --max-time 15 \
@@ -74,7 +106,7 @@ jobs:
 
           RESULT=0
 
-          kubectl run "test-direct-${GITHUB_RUN_ID}" \
+          kubectl run "test-direct-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             --image=curlimages/curl:8.12.1 \
             --restart=Never -n "$NS" --rm -i -- \
             --silent --show-error \
@@ -85,13 +117,18 @@ jobs:
 
           echo "Testing blocked Egress"
 
-          kubectl exec -n "$NS" deployment/sms-classifier -- \
-            python -c "import socket, sys
+          kubectl exec -i -n "$NS" deployment/sms-classifier -- \
+            python - "$INGRESS_IP" <<'PY'
+          import socket
+          import sys
+
           try:
-              socket.create_connection(('$INGRESS_IP', 80), timeout=5)
+              socket.create_connection((sys.argv[1], 80), timeout=5)
           except TimeoutError:
-              print('Egress correctly blocked')
+              print("Egress correctly blocked")
               sys.exit(0)
-          sys.exit(1)"
+
+          sys.exit(1)
+          PY
 
           echo "All network security checks passed"
