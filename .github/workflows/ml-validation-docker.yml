@@ -169,6 +169,11 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL
+      - name: Simulate Trivy blocking result (TEST ONLY)
+        if: github.ref == 'refs/heads/feature/docker'
+        run: |
+          echo "::error::TEST ONLY - Simulated CRITICAL vulnerability"
+          exit 1    
   publish:
     name: Publish image to GHCR
     runs-on: ubuntu-latest
