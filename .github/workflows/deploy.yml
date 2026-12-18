@@ -5,20 +5,93 @@ on:
     branches:
       - develop
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: self-hosted
 
     steps:
-      - name: Récupérer le code
+      - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Appliquer les manifestes Kubernetes
+      - name: Apply Kubernetes manifests
         run: |
           kubectl apply -f k8s/namespace.yaml
-          kubectl apply -f k8s/
+          kubectl apply -f k8s/rbac.yaml
+          kubectl apply -f k8s/network-policy.yaml
+          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f k8s/service.yaml
+          kubectl apply -f k8s/ingress.yaml
 
-      - name: Vérifier le déploiement
+      - name: Verify deployment
         run: |
-          kubectl rollout status deployment/sms-classifier -n sms-classifier --timeout=120s
+          kubectl rollout status deployment/sms-classifier -n sms-classifier --timeout=300s
           kubectl get pods -n sms-classifier
+          kubectl get svc,ingress,networkpolicy -n sms-classifier
+
+      - name: Validate security configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ACCOUNT=system:serviceaccount:sms-classifier:reader
+
+          test "$(kubectl auth can-i list pods -n sms-classifier --as="$ACCOUNT")" = "yes"
+
+          RESULT=$(kubectl auth can-i delete pods -n sms-classifier --as="$ACCOUNT" || true)
+          test "$RESULT" = "no"
+
+          test "$(kubectl get deployment sms-classifier -n sms-classifier -o jsonpath='{.spec.template.spec.automountServiceAccountToken}')" = "false"
+
+          test "$(kubectl get svc sms-classifier -n sms-classifier -o jsonpath='{.spec.type}')" = "ClusterIP"
+
+          echo "Security configuration checks passed"
+      - name: Validate network security
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          NS=sms-classifier
+
+          API_IP=$(kubectl get svc sms-classifier -n "$NS" -o jsonpath='{.spec.clusterIP}')
+
+          INGRESS_IP=$(kubectl get svc ingress-nginx-controller -n ingress-nginx -o jsonpath='{.spec.clusterIP}')
+
+          echo "Testing authorized Ingress access"
+
+          kubectl run "test-ingress-${GITHUB_RUN_ID}" \
+            --image=curlimages/curl:8.12.1 \
+            --restart=Never -n "$NS" --rm -i -- \
+            --silent --show-error --fail --max-time 15 \
+            -H "Host: spam.local" \
+            "http://$INGRESS_IP/health"
+
+          echo "Testing unauthorized direct access"
+
+          RESULT=0
+
+          kubectl run "test-direct-${GITHUB_RUN_ID}" \
+            --image=curlimages/curl:8.12.1 \
+            --restart=Never -n "$NS" --rm -i -- \
+            --silent --show-error \
+            --connect-timeout 5 --max-time 10 \
+            "http://$API_IP/health" || RESULT=$?
+
+          test "$RESULT" -eq 28
+
+          echo "Testing blocked Egress"
+
+          kubectl exec -n "$NS" deployment/sms-classifier -- \
+            python -c "import socket, sys
+          try:
+              socket.create_connection(('$INGRESS_IP', 80), timeout=5)
+          except TimeoutError:
+              print('Egress correctly blocked')
+              sys.exit(0)
+          sys.exit(1)"
+
+          echo "All network security checks passed"
