@@ -1,0 +1,22 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sms-classifier
+  namespace: sms-classifier
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: sms-classifier
+  template:
+    metadata:
+      labels:
+        app: sms-classifier
+    spec:
+      containers:
+      - name: api
+        image: ghcr.io/ikhlas88amine-ux/secmlops-spam:sha-12961c4c22a6cd66a7f0cb8ed2a0b0821e98dad1
+        ports:
+        - containerPort: 8000
+
