@@ -2,18 +2,19 @@ name: Deploy to Kubernetes
 
 on:
   push:
-    branches: [main]
+    branches:
+      - develop
 
 jobs:
   deploy:
     runs-on: self-hosted
-    needs: [tests, security, ml-quality-gate, docker-trivy]   # noms à ajuster
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Appliquer les manifestes
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Appliquer les manifestes Kubernetes
         run: |
-          sed -i "s|IMAGE_TAG|${{ github.sha }}|" k8s/deployment.yaml
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/
 
@@ -21,4 +22,3 @@ jobs:
         run: |
           kubectl rollout status deployment/sms-classifier -n sms-classifier --timeout=120s
           kubectl get pods -n sms-classifier
-
