@@ -1,0 +1,50 @@
+name: SecMLOps Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "feature/**"
+      - "release/**"
+      - "hotfix/**"
+
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  ci:
+    name: Continuous Integration
+    uses: ./.github/workflows/ci.yml
+
+  security:
+    name: Security Validation
+    needs: ci
+    uses: ./.github/workflows/security.yml
+
+  ml:
+    name: ML Validation and Docker Security
+    needs: security
+    permissions:
+      contents: read
+      packages: write
+
+    uses: ./.github/workflows/ml-validation-docker.yml
+
+  deploy:
+    name: Kubernetes Deployment
+    needs: ml
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    permissions:
+      contents: read
+      packages: read
+
+    uses: ./.github/workflows/deploy.yml

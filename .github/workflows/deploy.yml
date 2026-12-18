@@ -1,22 +1,14 @@
 name: Deploy to Kubernetes
 
 on:
-  workflow_run:
-    workflows: ["ML Validation and Docker Security"]
-    types:
-      - completed
-    branches:
-      - develop
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   deploy:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
 
     runs-on: self-hosted
 
@@ -29,14 +21,14 @@ jobs:
         shell: bash
 
     env:
-      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+      IMAGE_TAG: ${{ github.sha }}
       IMAGE_REPOSITORY: ghcr.io/ikhlas88amine-ux/secmlops-spam
 
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Apply Kubernetes manifests
