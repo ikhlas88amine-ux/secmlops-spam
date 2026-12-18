@@ -1,24 +1,37 @@
 name: Deploy to Kubernetes
 
 on:
-  push:
+  workflow_run:
+    workflows: ["ML Validation and Docker Security"]
+    types:
+      - completed
     branches:
       - develop
 
 jobs:
   deploy:
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: self-hosted
+
+    permissions:
+      contents: read
+      packages: read
 
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Appliquer les manifestes Kubernetes
+      - name: Déployer la bonne image
         run: |
-          kubectl apply -f k8s/namespace.yaml
-          kubectl apply -f k8s/
+          IMAGE_TAG="${{ github.event.workflow_run.head_sha }}"
+          kubectl set image deployment/sms-classifier \
+            api=ghcr.io/ikhlas88amine-ux/secmlops-spam:sha-${IMAGE_TAG} \
+            -n sms-classifier
 
       - name: Vérifier le déploiement
         run: |
-          kubectl rollout status deployment/sms-classifier -n sms-classifier --timeout=120s
+          kubectl rollout status deployment/sms-classifier \
+            -n sms-classifier --timeout=120s
           kubectl get pods -n sms-classifier
