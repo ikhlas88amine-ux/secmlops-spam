@@ -173,7 +173,7 @@ jobs:
     name: Publish image to GHCR
     runs-on: ubuntu-latest
     needs: docker-security
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/docker' )
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/docker' || github.ref == 'refs/heads/feature/test-quality-gate' )
     timeout-minutes: 20
     permissions:
       contents: read
