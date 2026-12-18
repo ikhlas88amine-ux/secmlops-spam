@@ -170,7 +170,7 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL
       - name: Simulate Trivy blocking result (TEST ONLY)
-        if: github.ref == 'refs/heads/feature/docker'
+        if: github.ref == 'refs/heads/feature/test-quality-gate'
         run: |
           echo "::error::TEST ONLY - Simulated CRITICAL vulnerability"
           exit 1    
