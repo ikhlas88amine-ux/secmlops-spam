@@ -1,17 +1,7 @@
-
 name: ML Validation and Docker Security
 
 on:
-  push:
-    branches:
-      - main
-      - develop
-      - "feature/**"
-  pull_request:
-    branches:
-      - main
-      - develop
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -169,27 +159,62 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL
+
+      - name: Save scanned Docker image
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker save "${IMAGE_NAME}:${GITHUB_SHA}" | gzip -1 > scanned-image.tar.gz
+
+          docker image inspect \
+            --format '{{.Id}}' \
+            "${IMAGE_NAME}:${GITHUB_SHA}" > scanned-image.id
+
+      - name: Upload scanned Docker image
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanned-docker-image
+          path: |
+            scanned-image.tar.gz
+            scanned-image.id
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   publish:
     name: Publish image to GHCR
     runs-on: ubuntu-latest
     needs: docker-security
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/docker' )
+
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+
     timeout-minutes: 20
+
     permissions:
       contents: read
       packages: write
 
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Download validated model
+      - name: Download scanned Docker image
         uses: actions/download-artifact@v4
         with:
-          name: validated-ml-artifacts
-          path: artifacts
+          name: scanned-docker-image
+          path: scanned-image
+
+      - name: Load and verify scanned image
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker load -i scanned-image/scanned-image.tar.gz
+
+          ACTUAL_ID=$(docker image inspect --format '{{.Id}}' "${IMAGE_NAME}:${GITHUB_SHA}")
+          EXPECTED_ID=$(cat scanned-image/scanned-image.id)
+
+          test "$ACTUAL_ID" = "$EXPECTED_ID"
+
+          echo "Scanned image integrity verified"
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -198,19 +223,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Docker metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=sha,format=long
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      - name: Tag and push scanned image
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Build and push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          REGISTRY_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          docker tag "${IMAGE_NAME}:${GITHUB_SHA}" \
+            "${REGISTRY_IMAGE}:sha-${GITHUB_SHA}"
+
+          docker push "${REGISTRY_IMAGE}:sha-${GITHUB_SHA}"
+
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            docker tag "${IMAGE_NAME}:${GITHUB_SHA}" \
+              "${REGISTRY_IMAGE}:latest"
+
+            docker push "${REGISTRY_IMAGE}:latest"
+          fi

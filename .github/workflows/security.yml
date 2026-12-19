@@ -1,21 +1,6 @@
-
 name: Security Pipeline
 
 on:
-  push:
-    branches:
-      - "feature/**"
-      - develop
-      - "release/**"
-      - "hotfix/**"
-      - main
-
-  pull_request:
-    branches:
-      - develop
-      - main
-
-  workflow_dispatch:
   workflow_call:
 
 permissions:
